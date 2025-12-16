@@ -1,0 +1,103 @@
+.container {
+  width: 100%;
+  padding: 20px;
+  text-align: center;
+  font-family: Arial, sans-serif;
+}
+
+.title {
+  margin-bottom: 20px;
+  font-size: 28px;
+  font-weight: bold;
+}
+
+.content-box {
+  display: flex;
+  justify-content: space-around;
+  flex-wrap: wrap;
+}
+
+.camera-box {
+  background: #1e1e1e;
+  padding: 20px;
+  border-radius: 10px;
+  width: 45%;
+  color: white;
+}
+
+.camera-controls {
+  margin-bottom: 10px;
+}
+
+.start-btn, .stop-btn {
+  padding: 10px 15px;
+  margin-right: 10px;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  font-weight: bold;
+}
+
+.start-btn {
+  background-color: #4caf50;
+  color: white;
+}
+
+.stop-btn {
+  background-color: #e53935;
+  color: white;
+}
+
+.video-feed {
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  background: #000;
+}
+
+
+.video-feed {
+  width: 100%;
+  height: auto;
+  border: 2px solid #000;
+  border-radius: 10px;
+}
+
+.output-box {
+  background: #f4f4f4;
+  padding: 20px;
+  border-radius: 10px;
+  width: 45%;
+  text-align: center;
+}
+
+.detected-text {
+  margin-top: 15px;
+  padding: 20px;
+  background: #ffffff;
+  border: 2px solid #555;
+  min-height: 150px;   /* 🔥 Box ko bada kar diya */
+  border-radius: 10px;
+  font-size: 24px;     /* 🔥 Text ko bada kar diya */
+  font-weight: bold;
+  display: flex;
+  align-items: center;  /* Text vertical center */
+  justify-content: center; /* Text horizontal center */
+  color: #222;
+}
+
+
+.speak-btn {
+  margin-top: 20px;
+  padding: 10px 15px;
+  font-size: 18px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  background-color: #007bff;
+  color: white;
+}
+
+.speak-btn:hover {
+  background-color: #005fcc;
+}
