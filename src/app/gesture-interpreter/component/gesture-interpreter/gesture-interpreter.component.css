@@ -3,6 +3,7 @@
   padding: 20px;
   text-align: center;
   font-family: Arial, sans-serif;
+  box-sizing: border-box;
 }
 
 .title {
@@ -14,6 +15,8 @@
 .content-box {
   display: flex;
   justify-content: space-around;
+  align-items: flex-start;
+  gap: 25px;
   flex-wrap: wrap;
 }
 
@@ -23,13 +26,15 @@
   border-radius: 10px;
   width: 45%;
   color: white;
+  box-sizing: border-box;
 }
 
 .camera-controls {
-  margin-bottom: 10px;
+  margin-bottom: 15px;
 }
 
-.start-btn, .stop-btn {
+.start-btn,
+.stop-btn {
   padding: 10px 15px;
   margin-right: 10px;
   border: none;
@@ -43,24 +48,48 @@
   color: white;
 }
 
+.start-btn:hover {
+  background-color: #3d9441;
+}
+
 .stop-btn {
   background-color: #e53935;
   color: white;
 }
 
+.stop-btn:hover {
+  background-color: #c62828;
+}
+
+.camera-wrapper {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
 .video-feed {
   width: 100%;
   height: auto;
-  border-radius: 8px;
+  display: block;
+  border: 2px solid #000;
+  border-radius: 10px;
   background: #000;
 }
 
+/* Mirror only the camera display and landmark drawing */
+.camera-wrapper video,
+.camera-wrapper canvas {
+  transform: scaleX(-1);
+}
 
-.video-feed {
+.camera-wrapper canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
   width: 100%;
-  height: auto;
-  border: 2px solid #000;
-  border-radius: 10px;
+  height: 100%;
+  pointer-events: none;
 }
 
 .output-box {
@@ -69,6 +98,7 @@
   border-radius: 10px;
   width: 45%;
   text-align: center;
+  box-sizing: border-box;
 }
 
 .detected-text {
@@ -76,16 +106,16 @@
   padding: 20px;
   background: #ffffff;
   border: 2px solid #555;
-  min-height: 150px;   /* 🔥 Box ko bada kar diya */
+  min-height: 150px;
   border-radius: 10px;
-  font-size: 24px;     /* 🔥 Text ko bada kar diya */
+  font-size: 24px;
   font-weight: bold;
   display: flex;
-  align-items: center;  /* Text vertical center */
-  justify-content: center; /* Text horizontal center */
+  align-items: center;
+  justify-content: center;
   color: #222;
+  word-break: break-word;
 }
-
 
 .speak-btn {
   margin-top: 20px;
@@ -100,4 +130,19 @@
 
 .speak-btn:hover {
   background-color: #005fcc;
+}
+
+@media screen and (max-width: 900px) {
+  .camera-box,
+  .output-box {
+    width: 100%;
+  }
+
+  .title {
+    font-size: 24px;
+  }
+
+  .detected-text {
+    font-size: 20px;
+  }
 }
