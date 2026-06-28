@@ -1,76 +1,42 @@
 <div class="container">
 
+  <!-- HEADER -->
   <h1 class="title">AI Sign Language Interpreter</h1>
 
   <div class="content-box">
 
-    <!-- LEFT SIDE: CAMERA -->
-    <div class="camera-box">
-      <h2>Live Camera</h2>
+  <!-- LEFT SIDE – CAMERA -->
+<div class="camera-box">
+  <h2>Live Camera</h2>
 
-      <div class="camera-controls">
-        <button class="start-btn" (click)="startCamera()">Start Camera</button>
-        <button class="stop-btn" (click)="stopCamera()">Stop Camera</button>
-      </div>
+  <!-- Start/Stop camera buttons -->
+  <div class="camera-controls">
+    <button class="start-btn" (click)="startCamera()">Start Camera</button>
+    <button class="stop-btn" (click)="stopCamera()">Stop Camera</button>
+  </div>
+<div style="position:relative;">
+    <video #video autoplay playsinline class="video-feed"></video>
+    <canvas #canvas style="position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none;"></canvas>
+  </div>
+  <!-- Camera Stream -->
+  <video #video autoplay playsinline class="video-feed"></video>
+</div>
 
-      <div class="camera-wrapper">
-        <video #video autoplay playsinline muted class="video-feed"></video>
 
-        <canvas
-          #canvas
-          class="canvas-overlay">
-        </canvas>
-      </div>
-
-      <p class="camera-status">
-        Status:
-        <span *ngIf="isCameraRunning">Camera Running</span>
-        <span *ngIf="!isCameraRunning">Camera Stopped</span>
-      </p>
-    </div>
-
-    <!-- RIGHT SIDE: OUTPUT -->
+    <!-- RIGHT SIDE – DETECTED OUTPUT -->
     <div class="output-box">
-      <h2>Detected Sign</h2>
+      <h2>Detected Text</h2>
 
+      <!-- Detected text display -->
       <div class="detected-text">
         {{ detectedText || 'Perform a hand gesture...' }}
       </div>
 
-      <p *ngIf="confidence">
-        Confidence: {{ confidence * 100 | number:'1.2-2' }}%
-      </p>
+      <!-- SPEECH BUTTON -->
+      <button class="speak-btn" (click)="speakText()">
+        🔊 Speak Result
+      </button>
 
-      <div *ngIf="topPredictions.length > 0" class="top-predictions">
-        <h3>Top 5 Predictions</h3>
-
-        <div
-          class="prediction-row"
-          *ngFor="let prediction of topPredictions; let i = index">
-
-          <span class="prediction-rank">{{ i + 1 }}.</span>
-          <span class="prediction-label">{{ prediction.label }}</span>
-          <span class="prediction-confidence">
-            {{ prediction.confidence * 100 | number:'1.2-2' }}%
-          </span>
-        </div>
-      </div>
-
-      <h2>Sentence Output</h2>
-
-      <div class="detected-text sentence-box">
-        {{ finalSentence || 'Sentence will appear here...' }}
-      </div>
-
-      <div class="sentence-buttons">
-        <button class="speak-btn" (click)="speakText()">
-          🔊 Speak Sentence
-        </button>
-
-        <button class="stop-btn" (click)="clearSentence()">
-          Clear Sentence
-        </button>
-      </div>
     </div>
 
   </div>
