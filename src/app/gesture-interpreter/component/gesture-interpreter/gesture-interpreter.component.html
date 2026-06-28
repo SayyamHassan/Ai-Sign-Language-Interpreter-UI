@@ -13,14 +13,20 @@
         <button class="stop-btn" (click)="stopCamera()">Stop Camera</button>
       </div>
 
-      <div class="camera-wrapper" style="position: relative;">
+      <div class="camera-wrapper">
         <video #video autoplay playsinline muted class="video-feed"></video>
 
         <canvas
           #canvas
-          style="position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none;">
+          class="canvas-overlay">
         </canvas>
       </div>
+
+      <p class="camera-status">
+        Status:
+        <span *ngIf="isCameraRunning">Camera Running</span>
+        <span *ngIf="!isCameraRunning">Camera Stopped</span>
+      </p>
     </div>
 
     <!-- RIGHT SIDE: OUTPUT -->
@@ -32,22 +38,39 @@
       </div>
 
       <p *ngIf="confidence">
-        Confidence: {{ confidence }}%
+        Confidence: {{ confidence * 100 | number:'1.2-2' }}%
       </p>
+
+      <div *ngIf="topPredictions.length > 0" class="top-predictions">
+        <h3>Top 5 Predictions</h3>
+
+        <div
+          class="prediction-row"
+          *ngFor="let prediction of topPredictions; let i = index">
+
+          <span class="prediction-rank">{{ i + 1 }}.</span>
+          <span class="prediction-label">{{ prediction.label }}</span>
+          <span class="prediction-confidence">
+            {{ prediction.confidence * 100 | number:'1.2-2' }}%
+          </span>
+        </div>
+      </div>
 
       <h2>Sentence Output</h2>
 
-      <div class="detected-text">
+      <div class="detected-text sentence-box">
         {{ finalSentence || 'Sentence will appear here...' }}
       </div>
 
-      <button class="speak-btn" (click)="speakText()">
-        🔊 Speak Sentence
-      </button>
+      <div class="sentence-buttons">
+        <button class="speak-btn" (click)="speakText()">
+          🔊 Speak Sentence
+        </button>
 
-      <button class="stop-btn" (click)="clearSentence()">
-        Clear Sentence
-      </button>
+        <button class="stop-btn" (click)="clearSentence()">
+          Clear Sentence
+        </button>
+      </div>
     </div>
 
   </div>

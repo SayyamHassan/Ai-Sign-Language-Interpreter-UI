@@ -12,16 +12,38 @@ export interface Landmark {
 }
 
 export interface FrameLandmarks {
-  landmarks: Landmark[];
+  left_hand: Landmark[];
+  right_hand: Landmark[];
 }
 
 export interface LandmarkSequencePayload {
   frames: FrameLandmarks[];
 }
 
+export interface TopPrediction {
+  index?: number;
+  class_index?: number;
+  label: string;
+  confidence: number;
+}
+
 export interface GesturePredictionResponse {
   gesture: string;
   confidence: number;
+
+  top1?: {
+    index: number;
+    label: string;
+    confidence: number;
+  };
+
+  top5?: TopPrediction[];
+
+  top_predictions?: TopPrediction[];
+
+  received_frames?: number;
+  model_input_shape?: number[];
+  input_shape?: number[];
 }
 
 @Injectable({

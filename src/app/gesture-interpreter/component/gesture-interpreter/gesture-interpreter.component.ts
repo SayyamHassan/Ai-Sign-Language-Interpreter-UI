@@ -1,6 +1,10 @@
 import { Component, ElementRef, ViewChild, OnDestroy, AfterViewInit } from '@angular/core';
 import { GestureInterpreterService, FrameLandmarks } from '../../service/gesture-interpreter.service';
-import { Hands, Results, HAND_CONNECTIONS } from '@mediapipe/hands';
+import {
+  Holistic,
+  Results,
+  HAND_CONNECTIONS
+} from '@mediapipe/holistic';
 import { Camera } from '@mediapipe/camera_utils';
 
 declare const window: any;
@@ -15,6 +19,8 @@ export class GestureInterpreterComponent implements AfterViewInit, OnDestroy {
   detectedText: string = '';
   confidence: number = 0;
 
+  topPredictions: any[] = [];
+
   sentenceWords: string[] = [];
   finalSentence: string = '';
 
@@ -24,9 +30,24 @@ export class GestureInterpreterComponent implements AfterViewInit, OnDestroy {
   sequenceBuffer: FrameLandmarks[] = [];
   readonly SEQUENCE_LENGTH = 30;
 
+  /*
+    Stabilizer settings:
+    - Confidence must be at least 30% for sentence output
+    - Same prediction must appear twice before adding to sentence
+    - Backend is called after a small interval to avoid too many requests
+  */
+  readonly MIN_ACCEPT_CONFIDENCE = 0.30;
+  readonly REQUIRED_STABLE_COUNT = 2;
+  readonly PREDICTION_INTERVAL_MS = 700;
+
+  lastApiCallTime: number = 0;
+
+  stableCandidate: string = '';
+  stableCandidateCount: number = 0;
+
   lastPrediction: string = '';
   lastPredictionTime: number = 0;
-  readonly predictionCooldown = 1500;
+  readonly predictionCooldown = 4000;
 
   @ViewChild('video', { static: false }) videoRef!: ElementRef<HTMLVideoElement>;
   @ViewChild('canvas', { static: false }) canvasRef!: ElementRef<HTMLCanvasElement>;
@@ -36,7 +57,7 @@ export class GestureInterpreterComponent implements AfterViewInit, OnDestroy {
   ctx!: CanvasRenderingContext2D;
 
   camera!: Camera;
-  hands!: Hands;
+  holistic!: Holistic;
 
   constructor(private gestureService: GestureInterpreterService) {}
 
@@ -47,7 +68,7 @@ export class GestureInterpreterComponent implements AfterViewInit, OnDestroy {
 
     const script = document.createElement('script');
     script.src = 'https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js';
-    script.onload = () => this.initMediaPipeHands();
+    script.onload = () => this.initMediaPipeHolistic();
     document.body.appendChild(script);
   }
 
@@ -69,25 +90,34 @@ export class GestureInterpreterComponent implements AfterViewInit, OnDestroy {
       this.camera.stop();
       this.isCameraRunning = false;
     }
+
+    this.sequenceBuffer = [];
+    this.detectedText = '';
+    this.confidence = 0;
+    this.topPredictions = [];
+    this.resetStablePrediction();
   }
 
-  initMediaPipeHands() {
-    this.hands = new Hands({
-      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+  initMediaPipeHolistic() {
+    this.holistic = new Holistic({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/holistic/${file}`
     });
 
-    this.hands.setOptions({
-      maxNumHands: 2,
+    this.holistic.setOptions({
       modelComplexity: 1,
+      smoothLandmarks: true,
+      enableSegmentation: false,
+      smoothSegmentation: false,
+      refineFaceLandmarks: false,
       minDetectionConfidence: 0.6,
       minTrackingConfidence: 0.6
     });
 
-    this.hands.onResults((results: Results) => this.onResults(results));
+    this.holistic.onResults((results: Results) => this.onResults(results));
 
     this.camera = new Camera(this.video, {
       onFrame: async () => {
-        await this.hands.send({ image: this.video });
+        await this.holistic.send({ image: this.video });
       },
       width: 640,
       height: 480
@@ -103,77 +133,178 @@ export class GestureInterpreterComponent implements AfterViewInit, OnDestroy {
 
     if (!ctx) return;
 
+    if (this.video.videoWidth && this.video.videoHeight) {
+      canvas.width = this.video.videoWidth;
+      canvas.height = this.video.videoHeight;
+    }
+
     ctx.save();
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+    /*
+      Final model uses only hand landmarks.
+      So we draw and send only left hand + right hand.
+      No pose, no face, no shoulders.
+    */
 
-  for (const landmarks of results.multiHandLandmarks) {
-    // @ts-ignore
-    window.drawConnectors(ctx, landmarks, HAND_CONNECTIONS, { color: 'lime', lineWidth: 2 });
-    // @ts-ignore
-    window.drawLandmarks(ctx, landmarks, { color: 'lime', lineWidth: 2 });
-  }
+    if (results.leftHandLandmarks) {
+      // @ts-ignore
+      window.drawConnectors(ctx, results.leftHandLandmarks, HAND_CONNECTIONS, {
+        color: 'lime',
+        lineWidth: 2
+      });
 
-  this.addFrameToSequence(results.multiHandLandmarks);
-}
+      // @ts-ignore
+      window.drawLandmarks(ctx, results.leftHandLandmarks, {
+        color: 'lime',
+        lineWidth: 2
+      });
+    }
+
+    if (results.rightHandLandmarks) {
+      // @ts-ignore
+      window.drawConnectors(ctx, results.rightHandLandmarks, HAND_CONNECTIONS, {
+        color: 'yellow',
+        lineWidth: 2
+      });
+
+      // @ts-ignore
+      window.drawLandmarks(ctx, results.rightHandLandmarks, {
+        color: 'yellow',
+        lineWidth: 2
+      });
+    }
+
+    this.addFrameToSequence(results);
 
     ctx.restore();
   }
 
-addFrameToSequence(multiHandLandmarks: { x: number; y: number; z: number }[][]) {
-  let combinedLandmarks: { x: number; y: number; z: number }[] = [];
+  hasVisibleHand(results: Results): boolean {
+    const hasLeftHand =
+      !!results.leftHandLandmarks && results.leftHandLandmarks.length > 0;
 
-  if (multiHandLandmarks.length > 0) {
-    combinedLandmarks = combinedLandmarks.concat(
-      multiHandLandmarks[0].map(point => ({
-        x: point.x,
-        y: point.y,
-        z: point.z
-      }))
-    );
+    const hasRightHand =
+      !!results.rightHandLandmarks && results.rightHandLandmarks.length > 0;
+
+    return hasLeftHand || hasRightHand;
   }
 
-  if (multiHandLandmarks.length > 1) {
-    combinedLandmarks = combinedLandmarks.concat(
-      multiHandLandmarks[1].map(point => ({
-        x: point.x,
-        y: point.y,
-        z: point.z
-      }))
-    );
+  addFrameToSequence(results: Results) {
+    if (!this.hasVisibleHand(results)) {
+      this.detectedText = 'Show your hand...';
+      this.confidence = 0;
+      this.sequenceBuffer = [];
+      this.resetStablePrediction();
+      return;
+    }
+
+    const frame: FrameLandmarks = {
+      left_hand: this.convertHandLandmarks(results.leftHandLandmarks),
+      right_hand: this.convertHandLandmarks(results.rightHandLandmarks)
+    };
+
+    this.sequenceBuffer.push(frame);
+
+    if (this.sequenceBuffer.length > this.SEQUENCE_LENGTH) {
+      this.sequenceBuffer.shift();
+    }
+
+    const currentTime = Date.now();
+
+    const canPredict =
+      this.sequenceBuffer.length === this.SEQUENCE_LENGTH &&
+      !this.isPredicting &&
+      currentTime - this.lastApiCallTime >= this.PREDICTION_INTERVAL_MS;
+
+    if (canPredict) {
+      const framesToSend = [...this.sequenceBuffer];
+      this.lastApiCallTime = currentTime;
+      this.sendSequenceToBackend(framesToSend);
+    }
   }
 
-  const frame: FrameLandmarks = {
-    landmarks: combinedLandmarks
-  };
+  convertHandLandmarks(landmarks: any[] | undefined): { x: number; y: number; z: number }[] {
+    const handPoints: { x: number; y: number; z: number }[] = [];
 
-  this.sequenceBuffer.push(frame);
+    if (landmarks && landmarks.length > 0) {
+      for (let i = 0; i < 21; i++) {
+        const point = landmarks[i];
 
-  if (this.sequenceBuffer.length >= this.SEQUENCE_LENGTH && !this.isPredicting) {
-    const framesToSend = [...this.sequenceBuffer];
-    this.sequenceBuffer = [];
-    this.sendSequenceToBackend(framesToSend);
+        if (point) {
+          handPoints.push({
+            x: point.x ?? 0,
+            y: point.y ?? 0,
+            z: point.z ?? 0
+          });
+        } else {
+          handPoints.push({ x: 0, y: 0, z: 0 });
+        }
+      }
+    } else {
+      for (let i = 0; i < 21; i++) {
+        handPoints.push({ x: 0, y: 0, z: 0 });
+      }
+    }
+
+    return handPoints;
   }
-}
 
   sendSequenceToBackend(frames: FrameLandmarks[]) {
     this.isPredicting = true;
 
     this.gestureService.detectGesture(frames).subscribe({
       next: (res) => {
-        this.detectedText = res.gesture;
-        this.confidence = res.confidence;
+        const predictedGesture = res.gesture || '';
+        const confidenceValue = res.confidence || 0;
 
-        this.addWordToSentence(res.gesture);
+        this.confidence = confidenceValue;
+        this.topPredictions = res.top5 || res.top_predictions || [];
+
+        if (!predictedGesture) {
+          this.detectedText = 'Detecting...';
+          this.resetStablePrediction();
+          this.isPredicting = false;
+          return;
+        }
+
+        this.detectedText = predictedGesture;
+
+        if (confidenceValue < this.MIN_ACCEPT_CONFIDENCE) {
+          this.resetStablePrediction();
+          this.isPredicting = false;
+          return;
+        }
+
+        this.handleStablePrediction(predictedGesture);
 
         this.isPredicting = false;
       },
       error: (err) => {
         console.error('Detection error:', err);
+        this.detectedText = 'Backend error';
         this.isPredicting = false;
       }
     });
+  }
+
+  resetStablePrediction() {
+    this.stableCandidate = '';
+    this.stableCandidateCount = 0;
+  }
+
+  handleStablePrediction(word: string) {
+    if (word === this.stableCandidate) {
+      this.stableCandidateCount++;
+    } else {
+      this.stableCandidate = word;
+      this.stableCandidateCount = 1;
+    }
+
+    if (this.stableCandidateCount >= this.REQUIRED_STABLE_COUNT) {
+      this.addWordToSentence(word);
+      this.resetStablePrediction();
+    }
   }
 
   addWordToSentence(word: string) {
@@ -196,7 +327,9 @@ addFrameToSequence(multiHandLandmarks: { x: number; y: number; z: number }[][]) 
     this.finalSentence = '';
     this.detectedText = '';
     this.confidence = 0;
+    this.topPredictions = [];
     this.lastPrediction = '';
+    this.resetStablePrediction();
   }
 
   speakText() {
