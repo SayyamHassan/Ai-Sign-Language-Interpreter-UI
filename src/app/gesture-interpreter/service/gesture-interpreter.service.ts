@@ -44,6 +44,8 @@ export interface GesturePredictionResponse {
   received_frames?: number;
   model_input_shape?: number[];
   input_shape?: number[];
+  inference_time_ms?: number;
+  input_variant?: string;
 }
 
 @Injectable({
