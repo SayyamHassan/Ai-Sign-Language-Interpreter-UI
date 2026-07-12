@@ -1,164 +1,42 @@
-<main class="asl-shell">
-  <header class="app-header">
-    <div class="brand-block">
-      <div class="brand-icon">ASL</div>
+<div class="container">
 
-      <div>
-        <h1>AI Sign Language Interpreter</h1>
-        <p>Real-time ASL Recognition</p>
-      </div>
-    </div>
+  <!-- HEADER -->
+  <h1 class="title">AI Sign Language Interpreter</h1>
 
-    <div class="header-actions">
-      <div
-        class="camera-state"
-        [class.camera-state-off]="!isCameraRunning">
-        <span></span>
-        {{ isCameraRunning ? 'Camera Active' : 'Camera Stopped' }}
-      </div>
+  <div class="content-box">
 
-      <button class="icon-btn" (click)="toggleTheme()">Mode</button>
-      <button class="icon-btn" (click)="togglePredictions()">Top 5</button>
-    </div>
-  </header>
+  <!-- LEFT SIDE – CAMERA -->
+<div class="camera-box">
+  <h2>Live Camera</h2>
 
-  <section class="main-grid">
-    <article class="camera-panel">
-      <div
-        #cameraWrapper
-        class="camera-frame"
-        [class.mirrored]="isMirrored">
-        <video #video autoplay playsinline muted class="video-feed"></video>
+  <!-- Start/Stop camera buttons -->
+  <div class="camera-controls">
+    <button class="start-btn" (click)="startCamera()">Start Camera</button>
+    <button class="stop-btn" (click)="stopCamera()">Stop Camera</button>
+  </div>
+<div style="position:relative;">
+    <video #video autoplay playsinline class="video-feed"></video>
+    <canvas #canvas style="position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none;"></canvas>
+  </div>
+  <!-- Camera Stream -->
+  <video #video autoplay playsinline class="video-feed"></video>
+</div>
 
-        <canvas
-          #canvas
-          class="canvas-overlay">
-        </canvas>
 
-        <div class="corner corner-top-left"></div>
-        <div class="corner corner-top-right"></div>
-        <div class="corner corner-bottom-left"></div>
-        <div class="corner corner-bottom-right"></div>
+    <!-- RIGHT SIDE – DETECTED OUTPUT -->
+    <div class="output-box">
+      <h2>Detected Text</h2>
 
-        <div class="live-badge">
-          <span></span>
-          {{ isCameraRunning ? 'Camera Active' : 'Camera Stopped' }}
-        </div>
+      <!-- Detected text display -->
+      <div class="detected-text">
+        {{ detectedText || 'Perform a hand gesture...' }}
       </div>
 
-      <div class="camera-tools">
-        <button class="tool-btn" (click)="takeSnapshot()">Snapshot</button>
-        <button class="tool-btn" (click)="toggleMirror()">
-          {{ isMirrored ? 'Mirror' : 'No Mirror' }}
-        </button>
-        <button class="tool-btn" (click)="openFullscreen()">Fullscreen</button>
-      </div>
+      <!-- SPEECH BUTTON -->
+      <button class="speak-btn" (click)="speakText()">
+        🔊 Speak Result
+      </button>
 
-      <div class="camera-actions">
-        <button
-          class="primary-action start-action"
-          (click)="startCamera()"
-          [disabled]="isCameraRunning">
-          Start Camera
-        </button>
-
-        <button
-          class="primary-action stop-action"
-          (click)="stopCamera()"
-          [disabled]="!isCameraRunning">
-          Stop Camera
-        </button>
-      </div>
-    </article>
-
-    <aside class="right-column">
-      <article class="glass-card detected-card">
-        <div class="card-title-row">
-          <h2>Detected Sign</h2>
-          <span class="accent-mark"></span>
-        </div>
-
-        <div
-          class="detected-word"
-          [class.confident-word]="confidence >= 0.80">
-          {{ detectedText || 'WAITING' }}
-        </div>
-
-        <div class="confidence-row">
-          <span>Confidence</span>
-          <strong>{{ confidence ? (confidence * 100 | number:'1.0-0') + '%' : '0%' }}</strong>
-        </div>
-
-        <div class="confidence-track">
-          <div
-            class="confidence-fill"
-            [style.width.%]="confidence * 100">
-          </div>
-        </div>
-
-        <div class="stats-box">
-          <div class="stat-item">
-            <span>Frames Analyzed</span>
-            <strong>{{ displayedFrameCount }} / {{ MIN_SEQUENCE_FRAMES_FOR_PREDICTION }}</strong>
-          </div>
-
-          <div class="stat-divider"></div>
-
-          <div class="stat-item">
-            <span>Latency</span>
-            <strong>{{ lastInferenceMs ? (lastInferenceMs | number:'1.0-0') + ' ms' : 'Waiting' }}</strong>
-          </div>
-        </div>
-
-        <div class="detected-actions">
-          <button
-            class="tool-btn add-sign-btn"
-            (click)="addCurrentPrediction()"
-            [disabled]="!canUseCurrentPrediction">
-            Add Current Sign
-          </button>
-        </div>
-      </article>
-
-      <article class="glass-card top-card" *ngIf="showPredictions">
-        <div class="card-title-row">
-          <h2>Top 5 Predictions</h2>
-          <span class="accent-mark trophy-mark"></span>
-        </div>
-
-        <div *ngIf="topPredictions.length > 0; else emptyPredictions">
-          <div
-            class="prediction-row"
-            *ngFor="let prediction of topPredictions; let i = index">
-            <span class="prediction-rank">{{ i + 1 }}</span>
-            <span class="prediction-name">{{ prediction.label }}</span>
-
-            <div class="prediction-bar">
-              <div
-                class="prediction-fill"
-                [style.width.%]="prediction.confidence * 100">
-              </div>
-            </div>
-
-            <strong>{{ prediction.confidence * 100 | number:'1.0-0' }}%</strong>
-          </div>
-        </div>
-
-        <ng-template #emptyPredictions>
-          <p class="empty-text">Perform a sign to see predictions.</p>
-        </ng-template>
-      </article>
-    </aside>
-  </section>
-
-  <section class="sentence-panel glass-card">
-    <div class="sentence-heading">
-      <div>
-        <h2>Sentence Output</h2>
-        <p>{{ finalSentence || 'Sentence will appear here...' }}</p>
-      </div>
-
-      <span>{{ sentenceWords.length }} signs</span>
     </div>
 
     <p class="sentence-helper">
