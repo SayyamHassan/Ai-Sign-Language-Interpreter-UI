@@ -15,6 +15,7 @@ export class GestureInterpreterComponent implements AfterViewInit, OnDestroy {
 
   @ViewChild('video', { static: false }) videoRef!: ElementRef<HTMLVideoElement>;
   @ViewChild('canvas', { static: false }) canvasRef!: ElementRef<HTMLCanvasElement>;
+  @ViewChild('cameraWrapper', { static: false }) cameraWrapperRef!: ElementRef<HTMLDivElement>;
 
   video!: HTMLVideoElement;
   canvas!: HTMLCanvasElement;
@@ -24,6 +25,10 @@ export class GestureInterpreterComponent implements AfterViewInit, OnDestroy {
   hands!: Hands;
 
   constructor(private gestureService: GestureInterpreterService) {}
+ ngAfterViewInit() {
+  this.video = this.videoRef.nativeElement;
+  this.canvas = this.canvasRef.nativeElement;
+  this.ctx = this.canvas.getContext('2d')!;
 
   ngAfterViewInit() {
     this.video = this.videoRef.nativeElement;

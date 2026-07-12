@@ -39,6 +39,44 @@
 
     </div>
 
-  </div>
+    <p class="sentence-helper">
+      Signs are collected in order and converted into a readable English sentence.
+    </p>
 
-</div>
+    <div class="word-chips" *ngIf="sentenceWords.length > 0">
+      <span class="word-chip" *ngFor="let word of sentenceWords">
+        {{ word }}
+      </span>
+    </div>
+
+    <div class="sentence-actions">
+      <button
+        class="sentence-btn speak-btn"
+        (click)="speakText()"
+        [disabled]="sentenceWords.length === 0">
+        Speak Sentence
+      </button>
+
+      <button
+        class="sentence-btn copy-btn"
+        (click)="copySentence()"
+        [disabled]="sentenceWords.length === 0">
+        {{ copiedSentence ? 'Copied' : 'Copy Sentence' }}
+      </button>
+
+      <button
+        class="sentence-btn undo-btn"
+        (click)="removeLastWord()"
+        [disabled]="sentenceWords.length === 0">
+        Undo Last
+      </button>
+
+      <button
+        class="sentence-btn clear-btn"
+        (click)="clearSentence()"
+        [disabled]="sentenceWords.length === 0">
+        Clear Sentence
+      </button>
+    </div>
+  </section>
+</main>
