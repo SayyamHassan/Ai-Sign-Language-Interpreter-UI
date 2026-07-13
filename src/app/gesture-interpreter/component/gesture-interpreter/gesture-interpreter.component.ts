@@ -184,6 +184,8 @@ readonly PREDICTION_INTERVAL_MS = 500;
  ngAfterViewInit() {
   this.video = this.videoRef.nativeElement;
   this.canvas = this.canvasRef.nativeElement;
+  this.canvas.width = 640;
+  this.canvas.height = 480;
   this.ctx = this.canvas.getContext('2d')!;
 
   const script = document.createElement('script');
@@ -402,7 +404,8 @@ if (this.gestureLocked) {
       leftHand,
       {
         color: '#00ff00',
-        lineWidth: 2
+        lineWidth: 2,
+        radius:3
       }
     );
   }
@@ -427,7 +430,8 @@ if (this.gestureLocked) {
       rightHand,
       {
         color: '#ffff00',
-        lineWidth: 2
+        lineWidth: 2,
+        radius: 3
       }
     );
   }
