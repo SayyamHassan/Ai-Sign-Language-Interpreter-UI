@@ -25,6 +25,12 @@ gestureLocked = false;
 lockedLeftHand: any[] = [];
 lockedRightHand: any[] = [];
 
+grammarTimer: any = null;
+
+readonly GRAMMAR_DELAY = 1500;
+
+isGeneratingSentence = false;
+
 readonly MOVEMENT_THRESHOLD = 0.04;
   sentenceWords: string[] = [];
   finalSentence: string = '';
@@ -234,7 +240,52 @@ initMediaPipeHands() {
     );
   };
 }
+scheduleSentenceGeneration() {
 
+  if (this.grammarTimer) {
+    clearTimeout(this.grammarTimer);
+  }
+
+  this.grammarTimer = setTimeout(() => {
+
+    this.generateSentence();
+
+  }, this.GRAMMAR_DELAY);
+
+}
+generateSentence() {
+
+  if (!this.sentenceWords.length) {
+    return;
+  }
+
+  this.isGeneratingSentence = true;
+
+  this.gestureService
+    .generateSentence(this.sentenceWords)
+    .subscribe({
+
+      next: (res) => {
+
+        this.finalSentence =
+          res.completed_sentence;
+
+        this.isGeneratingSentence = false;
+
+      },
+
+      error: () => {
+
+        this.finalSentence =
+          this.sentenceWords.join(" ");
+
+        this.isGeneratingSentence = false;
+
+      }
+
+    });
+
+}
   ngOnDestroy() {
     if (this.camera) {
       this.camera.stop();
@@ -689,7 +740,7 @@ this.lastApiCallTime = performance.now();
       currentTime - this.lastPredictionTime > this.predictionCooldown
     ) {
       this.sentenceWords.push(sentenceWord);
-      this.finalSentence = this.buildReadableSentence(this.sentenceWords);
+     this.scheduleSentenceGeneration();
       this.copiedSentence = false;
 
       this.lastPrediction = sentenceWord;
@@ -860,6 +911,7 @@ this.lastApiCallTime = performance.now();
     this.lastPrediction = this.sentenceWords[this.sentenceWords.length - 1] || '';
     this.lastPredictionTime = 0;
     this.copiedSentence = false;
+    this.scheduleSentenceGeneration();
   }
 
   clearSentence() {
@@ -873,6 +925,9 @@ this.lastApiCallTime = performance.now();
     this.resetStablePrediction();
     this.resetGestureCandidate();
     this.updateLightweightUiState(Date.now(), true);
+    if (this.grammarTimer) {
+    clearTimeout(this.grammarTimer);
+}
   }
 
   addCurrentPrediction() {
