@@ -27,11 +27,17 @@ lockedRightHand: any[] = [];
 
 grammarTimer: any = null;
 
-readonly GRAMMAR_DELAY = 1500;
+readonly GRAMMAR_DELAY = 700;
 
 isGeneratingSentence = false;
+readonly HAND_HOLD_MS = 0; // per-hand grace period before falling back to zeros
 
-readonly MOVEMENT_THRESHOLD = 0.04;
+lastKnownLeftHand: any[] | null = null;
+lastKnownLeftHandTime: number = 0;
+lastKnownRightHand: any[] | null = null;
+lastKnownRightHandTime: number = 0;
+
+readonly MOVEMENT_THRESHOLD = 0.08;
   sentenceWords: string[] = [];
   finalSentence: string = '';
 
@@ -62,9 +68,9 @@ readonly CANVAS_DRAW_INTERVAL_MS = 30;
     - Strong predictions can be added immediately
     - We still keep a short stabilizer for lower-confidence predictions
   */
-  readonly MIN_ACCEPT_CONFIDENCE = 0.30;
+  readonly MIN_ACCEPT_CONFIDENCE = 0.45;
   readonly REQUIRED_STABLE_COUNT = 2;
-readonly PREDICTION_INTERVAL_MS = 500;
+readonly PREDICTION_INTERVAL_MS =  120;
 
   lastApiCallTime: number = 0;
 
@@ -73,7 +79,7 @@ readonly PREDICTION_INTERVAL_MS = 500;
 
   lastPrediction: string = '';
   lastPredictionTime: number = 0;
-  readonly predictionCooldown = 2500;
+  readonly predictionCooldown = 5000;
 
   bestGestureCandidate: string = '';
   bestGestureConfidence: number = 0;
@@ -83,7 +89,7 @@ readonly PREDICTION_INTERVAL_MS = 500;
   lastCanvasDrawTime: number = 0;
   readonly HAND_LEFT_FINALIZE_DELAY_MS = 150;
   readonly HAND_TRACKING_GRACE_MS = 650;
-  readonly STRONG_SINGLE_CONFIDENCE = 0.60;
+  readonly STRONG_SINGLE_CONFIDENCE = 0.75;
   readonly IMMEDIATE_ACCEPT_CONFIDENCE = 0.80;
 
   readonly SIGN_PHRASE_OVERRIDES: Record<string, string> = {
@@ -318,26 +324,8 @@ generateSentence() {
     this.updateLightweightUiState(Date.now(), true);
   }
 
-  onResults(results: Results) {
-// If gesture is locked, wait until hand moves enough
-if (this.gestureLocked) {
+onResults(results: Results) {
 
-  const currentHands = results.multiHandLandmarks || [];
-
-  if (!this.hasLargeMovement(currentHands)) {
-    return;
-  }
-
-  console.log("New gesture detected.");
-
-  this.gestureLocked = false;
-
-  this.sequenceBuffer = [];
-
-  this.resetStablePrediction();
-
-  this.resetGestureCandidate();
-}
   const now = performance.now();
 
   const hands = results.multiHandLandmarks || [];
@@ -346,29 +334,45 @@ if (this.gestureLocked) {
   let leftHand: any[] | undefined;
   let rightHand: any[] | undefined;
 
-  // Assign correct left/right hands
   for (let i = 0; i < hands.length; i++) {
 
     const label = handedness[i]?.label;
 
-    if (label === 'Left') {
+    if (label === "Left") {
       leftHand = hands[i];
-    } else if (label === 'Right') {
+    } else if (label === "Right") {
       rightHand = hands[i];
     }
-
   }
 
-  // Send to sequence buffer
-  this.addFrameToSequence(
-    {
-      multiHandLandmarks: hands,
-      multiHandedness: handedness
-    } as any,
-    now
-  );
+  // ===========================
+  // Gesture lock
+  // ===========================
 
-  // Limit redraw FPS
+  if (this.gestureLocked) {
+
+    const currentHands = [];
+
+    if (leftHand) currentHands.push(leftHand);
+    if (rightHand) currentHands.push(rightHand);
+
+    if (!this.hasLargeMovement(currentHands)) {
+      return;
+    }
+
+    console.log("New gesture detected");
+
+    this.gestureLocked = false;
+
+    this.sequenceBuffer = [];
+
+    this.resetStablePrediction();
+
+    this.resetGestureCandidate();
+  }
+
+  this.addFrameToSequence(results, now);
+
   if (now - this.lastCanvasDrawTime < this.CANVAS_DRAW_INTERVAL_MS) {
     return;
   }
@@ -382,7 +386,6 @@ if (this.gestureLocked) {
     this.canvas.height
   );
 
-  // Draw LEFT hand (Green)
   if (leftHand) {
 
     // @ts-ignore
@@ -391,7 +394,7 @@ if (this.gestureLocked) {
       leftHand,
       HAND_CONNECTIONS,
       {
-        color: '#00ff00',
+        color: "#00ff00",
         lineWidth: 2
       }
     );
@@ -401,13 +404,12 @@ if (this.gestureLocked) {
       this.ctx,
       leftHand,
       {
-        color: '#00ff00',
-        lineWidth: 2
+        color: "#00ff00"
       }
     );
+
   }
 
-  // Draw RIGHT hand (Yellow)
   if (rightHand) {
 
     // @ts-ignore
@@ -416,7 +418,7 @@ if (this.gestureLocked) {
       rightHand,
       HAND_CONNECTIONS,
       {
-        color: '#ffff00',
+        color: "#ffff00",
         lineWidth: 2
       }
     );
@@ -426,11 +428,12 @@ if (this.gestureLocked) {
       this.ctx,
       rightHand,
       {
-        color: '#ffff00',
-        lineWidth: 2
+        color: "#ffff00"
       }
     );
+
   }
+
 }
 
 hasVisibleHand(results: any): boolean {
@@ -506,19 +509,27 @@ hasLargeMovement(currentHands: any[]): boolean {
     }
   }
 
+  // Update or hold LEFT hand
+  // Match training extraction.
+// If MediaPipe misses the hand, send zeros.
+// EXACTLY SAME AS TRAINING
+
+if (leftHand) {
+  this.lastKnownLeftHand = leftHand;
+  this.lastKnownLeftHandTime = currentTime;
+}
+
+if (rightHand) {
+  this.lastKnownRightHand = rightHand;
+  this.lastKnownRightHandTime = currentTime;
+}
+
   if (!leftHand && !rightHand) {
 
     this.tryFinalizeGestureCandidate(currentTime);
 
-    const recentlyHadHand =
-      this.lastHandSeenTime > 0 &&
-      currentTime - this.lastHandSeenTime <= this.HAND_TRACKING_GRACE_MS &&
-      this.sequenceBuffer.length > 0;
-
-    if (recentlyHadHand) {
-      this.updateLightweightUiState(currentTime);
-      return;
-    }
+   
+this.sequenceBuffer = [];
 
     this.detectedText = 'Show your hand...';
     this.confidence = 0;
@@ -542,11 +553,15 @@ hasLargeMovement(currentHands: any[]): boolean {
 
   };
 
-  this.sequenceBuffer.push(frame);
+ this.sequenceBuffer.push(frame);
 
-  if (this.sequenceBuffer.length > this.SEQUENCE_LENGTH) {
-    this.sequenceBuffer.shift();
-  }
+// Do not keep sliding forever.
+// Wait until we collect exactly 30 frames for one gesture.
+if (this.sequenceBuffer.length > this.SEQUENCE_LENGTH) {
+  this.sequenceBuffer = this.sequenceBuffer.slice(
+    this.sequenceBuffer.length - this.SEQUENCE_LENGTH
+  );
+}
 
   const canPredict =
     this.sequenceBuffer.length >= this.MIN_SEQUENCE_FRAMES_FOR_PREDICTION &&
@@ -559,10 +574,45 @@ hasLargeMovement(currentHands: any[]): boolean {
 
     this.lastApiCallTime = currentTime;
 
-    this.sendSequenceToBackend([...this.sequenceBuffer]);
+    this.logSequenceHandCoverage();
+
+  const validFrames = this.sequenceBuffer.filter(frame => {
+
+    const left =
+        frame.left_hand.some(p => p.x || p.y || p.z);
+
+    const right =
+        frame.right_hand.some(p => p.x || p.y || p.z);
+
+    return left || right;
+});
+
+if (validFrames.length >= 25) {
+   const inputSequence = this.sequenceBuffer.slice(-30);
+
+this.sendSequenceToBackend(inputSequence);
+}
   }
 }
+logSequenceHandCoverage() {
+  let leftCount = 0;
+  let rightCount = 0;
+  let bothCount = 0;
 
+  for (const frame of this.sequenceBuffer) {
+    const hasLeft = frame.left_hand.some(p => p.x !== 0 || p.y !== 0 || p.z !== 0);
+    const hasRight = frame.right_hand.some(p => p.x !== 0 || p.y !== 0 || p.z !== 0);
+
+    if (hasLeft) leftCount++;
+    if (hasRight) rightCount++;
+    if (hasLeft && hasRight) bothCount++;
+  }
+
+  console.log(
+    `[HAND COVERAGE] frames=${this.sequenceBuffer.length} ` +
+    `left=${leftCount} right=${rightCount} both=${bothCount}`
+  );
+}
   convertHandLandmarks(landmarks: any[] | undefined): { x: number; y: number; z: number }[] {
     const handPoints: { x: number; y: number; z: number }[] = [];
 
@@ -619,6 +669,8 @@ this.lastApiCallTime = performance.now();
       if (confidenceValue >= this.IMMEDIATE_ACCEPT_CONFIDENCE) {
 
   this.addWordToSentence(predictedGesture);
+  this.sequenceBuffer = [];
+this.sequenceBuffer = [];
 
   this.gestureLocked = true;
 
@@ -637,6 +689,8 @@ this.lastApiCallTime = performance.now();
 
         if (confidenceValue >= this.IMMEDIATE_ACCEPT_CONFIDENCE) {
           this.addWordToSentence(predictedGesture);
+            this.sequenceBuffer = [];
+             this.gestureLocked = true;
           this.resetStablePrediction();
           this.resetGestureCandidate();
           this.isPredicting = false;
@@ -705,28 +759,51 @@ this.lastApiCallTime = performance.now();
     const isStrongSingleCandidate =
       this.bestGestureConfidence >= this.STRONG_SINGLE_CONFIDENCE;
 
-    if (isStableCandidate || isStrongSingleCandidate) {
-      this.addWordToSentence(this.bestGestureCandidate);
+ if (isStableCandidate || isStrongSingleCandidate) {
+
+    const added = this.addWordToSentence(
+        this.bestGestureCandidate
+    );
+
+    if (added) {
+
+        // Prepare for next gesture
+        this.sequenceBuffer = [];
+
+        this.gestureLocked = true;
+    }
+}
+
+this.resetGestureCandidate();
+  }
+
+ handleStablePrediction(word: string) {
+
+  // If gesture already locked, ignore
+  if (this.gestureLocked) {
+    return;
+  }
+
+  if (word === this.stableCandidate) {
+    this.stableCandidateCount++;
+  } else {
+    this.stableCandidate = word;
+    this.stableCandidateCount = 1;
+  }
+
+  if (this.stableCandidateCount >= this.REQUIRED_STABLE_COUNT) {
+
+    const added = this.addWordToSentence(word);
+
+    if (added) {
+      this.sequenceBuffer = [];
+      this.gestureLocked = true;
     }
 
+    this.resetStablePrediction();
     this.resetGestureCandidate();
   }
-
-  handleStablePrediction(word: string) {
-    if (word === this.stableCandidate) {
-      this.stableCandidateCount++;
-    } else {
-      this.stableCandidate = word;
-      this.stableCandidateCount = 1;
-    }
-
-    if (this.stableCandidateCount >= this.REQUIRED_STABLE_COUNT) {
-      this.addWordToSentence(word);
-      this.resetStablePrediction();
-      this.resetGestureCandidate();
-    }
-  }
-
+}
   addWordToSentence(word: string): boolean {
     const currentTime = Date.now();
     const sentenceWord = this.normalizeSignLabel(word);
@@ -742,11 +819,13 @@ this.lastApiCallTime = performance.now();
       this.sentenceWords.push(sentenceWord);
      this.scheduleSentenceGeneration();
       this.copiedSentence = false;
+this.lastPrediction = sentenceWord;
+this.lastPredictionTime = currentTime;
 
-      this.lastPrediction = sentenceWord;
-      this.lastPredictionTime = currentTime;
+// Ready for next gesture
+this.sequenceBuffer = [];
 
-      return true;
+return true;
     }
 
     return false;
@@ -924,6 +1003,18 @@ this.lastApiCallTime = performance.now();
     this.copiedSentence = false;
     this.resetStablePrediction();
     this.resetGestureCandidate();
+    this.sequenceBuffer = [];
+
+this.lockedLeftHand = [];
+this.lockedRightHand = [];
+
+this.lastKnownLeftHand = null;
+this.lastKnownRightHand = null;
+
+this.lastKnownLeftHandTime = 0;
+this.lastKnownRightHandTime = 0;
+
+this.gestureLocked = false;
     this.updateLightweightUiState(Date.now(), true);
     if (this.grammarTimer) {
     clearTimeout(this.grammarTimer);
