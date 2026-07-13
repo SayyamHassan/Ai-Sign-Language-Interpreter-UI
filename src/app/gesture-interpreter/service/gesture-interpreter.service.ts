@@ -75,4 +75,14 @@ export class GestureInterpreterService {
       finalize(() => this.isLoadingSubject.next(false))
     );
   }
+  generateSentence(words: string[]) {
+
+  return this.http.post<any>(
+    `${environment.apiUrl}/api/grammar/complete-sentence`,
+    {
+      glosses: words
+    }
+  );
+
+}
 }
