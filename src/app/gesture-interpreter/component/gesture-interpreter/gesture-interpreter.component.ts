@@ -651,6 +651,20 @@ this.lastApiCallTime = performance.now();
          
         const predictedGesture = res.gesture || '';
         const confidenceValue = res.confidence || 0;
+        const blockedGestures = [
+        'GAY',
+        'LESBIAN',
+        'VAGINA'
+      ];
+
+      if (blockedGestures.includes(predictedGesture.toUpperCase())) {
+
+        console.log("Blocked gesture:", predictedGesture);
+
+        this.isPredicting = false;
+        this.updateLightweightUiState(Date.now(), true);
+        return;
+      }
 
         this.confidence = confidenceValue;
         this.topPredictions = res.top5 || res.top_predictions || [];
