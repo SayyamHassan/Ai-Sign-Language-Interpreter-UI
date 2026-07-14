@@ -190,6 +190,8 @@ readonly PREDICTION_INTERVAL_MS =  120;
  ngAfterViewInit() {
   this.video = this.videoRef.nativeElement;
   this.canvas = this.canvasRef.nativeElement;
+  this.canvas.width = 640;
+  this.canvas.height = 480;
   this.ctx = this.canvas.getContext('2d')!;
 
   const script = document.createElement('script');
@@ -649,6 +651,20 @@ this.lastApiCallTime = performance.now();
          
         const predictedGesture = res.gesture || '';
         const confidenceValue = res.confidence || 0;
+        const blockedGestures = [
+        'GAY',
+        'LESBIAN',
+        'VAGINA'
+      ];
+
+      if (blockedGestures.includes(predictedGesture.toUpperCase())) {
+
+        console.log("Blocked gesture:", predictedGesture);
+
+        this.isPredicting = false;
+        this.updateLightweightUiState(Date.now(), true);
+        return;
+      }
 
         this.confidence = confidenceValue;
         this.topPredictions = res.top5 || res.top_predictions || [];
